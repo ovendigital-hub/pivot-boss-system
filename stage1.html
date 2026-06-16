@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pivot Boss — Stage 1 · Value Area Bias + Open Entry Plan</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#171e26; --panel2:#1d2731; --ink:#e7eef5;
+    --muted:#9fb0c0; --accent:#27c08a; --accent2:#f5a623; --line:#2a3744;
+    --buy:#27c08a; --sell:#e2553e; --warn:#e2553e; --chip:#22303d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;}
+  .wrap{max-width:1000px;margin:0 auto;padding:26px 20px 80px;}
+  header{background:linear-gradient(135deg,#13202b,#0f1419);border:1px solid var(--line);
+    border-radius:14px;padding:20px 24px;margin-bottom:20px;}
+  header h1{margin:0 0 3px;font-size:22px;}
+  header .sub{color:var(--muted);font-size:13.5px;}
+  header .sub b{color:var(--accent2);}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  @media(max-width:760px){.grid{grid-template-columns:1fr;}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+  .card h3{margin:0 0 12px;font-size:15px;color:var(--accent);}
+  .card.d0 h3{color:var(--accent2);}
+
+  .field{display:flex;align-items:center;justify-content:space-between;margin:7px 0;gap:10px;}
+  .field label{font-size:13.5px;color:var(--muted);}
+  .field input{width:130px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+    border-radius:7px;padding:7px 9px;font-size:14px;text-align:right;font-variant-numeric:tabular-nums;}
+  .field input:focus{outline:none;border-color:var(--accent);}
+
+  .presets{margin:18px 0 6px;}
+  .presets .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px;}
+  .presets button{background:var(--chip);border:1px solid var(--line);color:var(--ink);
+    border-radius:18px;padding:5px 12px;margin:3px;font-size:12.5px;cursor:pointer;}
+  .presets button:hover{border-color:var(--accent);color:var(--accent);}
+
+  .report{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+  .repline{padding:13px 20px;border-bottom:1px solid var(--line);}
+  .repline:last-child{border-bottom:none;}
+  .repline .k{font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:3px;}
+  .repline .v{font-size:16px;font-weight:600;}
+  .repline .d{color:var(--muted);font-size:13.5px;margin-top:4px;}
+
+  .badge{display:inline-block;padding:2px 10px;border-radius:14px;font-size:13px;font-weight:700;}
+  .b-bull{background:rgba(39,192,138,.16);color:var(--buy);border:1px solid var(--buy);}
+  .b-bear{background:rgba(226,85,62,.16);color:var(--sell);border:1px solid var(--sell);}
+  .b-neutral{background:rgba(245,166,35,.16);color:var(--accent2);border:1px solid var(--accent2);}
+
+  .entries{margin-top:8px;}
+  .entry{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:8px;
+    background:var(--panel2);margin:6px 0;font-size:14px;}
+  .entry .act{font-weight:700;width:90px;}
+  .entry.buy .act{color:var(--buy);}
+  .entry.sell .act{color:var(--sell);}
+  .entry .lv{color:var(--muted);width:120px;}
+  .entry .px{font-weight:600;font-variant-numeric:tabular-nums;width:90px;}
+  .entry .cond{flex:1;text-align:right;font-size:12px;color:var(--accent2);font-style:italic;}
+
+  .warnbox{background:rgba(226,85,62,.10);border:1px solid var(--warn);border-radius:8px;
+    padding:10px 14px;margin-top:8px;font-size:13px;color:#f0c9c0;}
+  .pos-pill{font-size:12px;color:var(--muted);}
+  footer{margin-top:26px;color:var(--muted);font-size:12px;text-align:center;}
+  .err{color:var(--sell);font-size:13px;padding:13px 20px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📐 Pivot Boss — Stage 1</h1>
+    <div class="sub">Value Area Bias + Open Entry Plan · <b>D1 = present day, D0 = previous day</b> · Nifty</div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h3>D1 — Present day value area</h3>
+      <div class="field"><label>Value Area High (VAH)</label><input id="d1vah" type="number" step="0.05"></div>
+      <div class="field"><label>Point of Control (POC)</label><input id="d1poc" type="number" step="0.05"></div>
+      <div class="field"><label>Value Area Low (VAL)</label><input id="d1val" type="number" step="0.05"></div>
+    </div>
+    <div class="card d0">
+      <h3>D0 — Previous day (reference)</h3>
+      <div class="field"><label>Value Area High (VAH)</label><input id="d0vah" type="number" step="0.05"></div>
+      <div class="field"><label>Point of Control (POC)</label><input id="d0poc" type="number" step="0.05"></div>
+      <div class="field"><label>Value Area Low (VAL)</label><input id="d0val" type="number" step="0.05"></div>
+      <div class="field"><label>Prev Day High (PDH)</label><input id="d0pdh" type="number" step="0.05"></div>
+      <div class="field"><label>Prev Day Low (PDL)</label><input id="d0pdl" type="number" step="0.05"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px;">
+    <div class="field" style="justify-content:flex-start;gap:16px;">
+      <label style="font-size:15px;color:var(--ink);">Today's OPEN price</label>
+      <input id="open" type="number" step="0.05" style="width:160px;">
+    </div>
+  </div>
+
+  <div class="presets">
+    <div class="lbl">Quick demo scenarios (click to load)</div>
+    <div id="presetBtns"></div>
+  </div>
+
+  <div id="report" class="report"></div>
+
+  <footer>Pivot Boss Trading System · Stage 1 · logic mirrors <code>value_area_relationship.py</code></footer>
+</div>
+
+<script>
+// ---------- knowledge base (mirrors the Python module) ----------
+const RELATIONSHIPS = {
+  higher_value:{name:"Higher Value",bias:"Very Bullish",cat:"bullish",
+    desc:"D1 (present) value area is COMPLETELY higher than D0 (previous)."},
+  overlapping_higher_value:{name:"Overlapping Higher Value",bias:"Moderately Bullish",cat:"bullish",
+    desc:"D1 is higher than D0 but the two value areas OVERLAP on the upside."},
+  lower_value:{name:"Lower Value",bias:"Very Bearish",cat:"bearish",
+    desc:"D1 (present) value area is COMPLETELY lower than D0 (previous)."},
+  overlapping_lower_value:{name:"Overlapping Lower Value",bias:"Moderately Bearish",cat:"bearish",
+    desc:"D1 is lower than D0 but the two value areas OVERLAP on the downside."},
+  unchanged_value:{name:"Unchanged Value",bias:"Sideways / Breakout watch",cat:"range",
+    desc:"D1's value area is virtually UNCHANGED from D0's. Expect a range/typical day; 2-3 in a row warns of a breakout."},
+  outside_value:{name:"Outside Value",bias:"Sideways",cat:"range",
+    desc:"D1's value area ENGULFS D0's (D1 is wider). Expect a range/typical day."},
+  inside_value:{name:"Inside Value",bias:"Breakout (important)",cat:"breakout",
+    desc:"D1's value area is ENGULFED by D0's (D1 is narrower/coiled). Often precedes a Trend Day."},
+};
+const OPEN_CONTEXT = {
+  balance:{name:"In Range & In Value (Balance Day)",
+    expect:"Market is in balance — mostly expect a SIDEWAYS or TYPICAL day. Low risk & opportunity; fade the day's extremes or stand aside."},
+  in_range_out_value:{name:"In Range & Out of Value",
+    expect:"Slight shift in sentiment. Two paths: (a) a BREAKOUT of the prior range → Trend or Double-Distribution day; (b) else a TYPICAL day inside the range."},
+  out_of_range:{name:"Out of Range & Out of Value (Imbalance Day)",
+    expect:"Sentiment clearly changed — most risk & opportunity. Two paths: (a) the gap holds / BREAKOUT → Trend or Double-Distribution day; (b) else price falls back INTO the range → Typical day."},
+};
+
+// ---------- logic ----------
+function classifyRelationship(d0,d1,tolPct=0.05){
+  const tol=Math.max(d0.vah-d0.val,1e-9)*tolPct;
+  const vahU=Math.abs(d1.vah-d0.vah)<=tol, valU=Math.abs(d1.val-d0.val)<=tol;
+  if(vahU&&valU) return "unchanged_value";
+  if(d1.val>d0.vah) return "higher_value";
+  if(d1.vah<d0.val) return "lower_value";
+  if(d1.vah>=d0.vah && d1.val<=d0.val) return "outside_value";
+  if(d1.vah<=d0.vah && d1.val>=d0.val) return "inside_value";
+  if(d1.vah>d0.vah && d1.val>d0.val) return "overlapping_higher_value";
+  if(d1.vah<d0.vah && d1.val<d0.val) return "overlapping_lower_value";
+  return "unchanged_value";
+}
+function openPosition(ref,open){
+  if(open>ref.vah) return "above";
+  if(open<ref.val) return "below";
+  return "inside";
+}
+function buildEntryPlan(cat,ref,open){
+  const pos=openPosition(ref,open); const e=[]; let note="";
+  const add=(a,l,p,cond="")=>e.push({action:a,level:l,price:p,cond});
+  if(cat==="bullish"){
+    if(pos==="above"){note="Bullish bias confirmed (open above value) — buy the pullback.";add("BUY","VAH",ref.vah);add("BUY","POC",ref.poc);}
+    else if(pos==="inside"){note="Bullish bias (open inside value) — buy the dip toward the low/POC.";add("BUY","VAL",ref.val);add("BUY","POC",ref.poc);}
+    else {note="Bullish bias REJECTED (open below value) — trade the rejection short.";add("SELL","VAL",ref.val);add("SELL","POC",ref.poc);}
+  } else if(cat==="bearish"){
+    if(pos==="below"){note="Bearish bias confirmed (open below value) — sell the pullback.";add("SELL","VAL",ref.val);add("SELL","POC",ref.poc);}
+    else if(pos==="inside"){note="Bearish bias (open inside value) — sell the rally toward the high/POC.";add("SELL","VAH",ref.vah);add("SELL","POC",ref.poc);}
+    else {note="Bearish bias REJECTED (open above value) — trade the rejection long.";add("BUY","VAH",ref.vah);add("BUY","POC",ref.poc);}
+  } else if(cat==="range"){
+    note="Range / sideways day — fade the value-area edges.";add("SELL","VAH",ref.vah);add("BUY","VAL",ref.val);
+  } else if(cat==="breakout"){
+    note="Inside Value (breakout) day — two paths. (a) BREAKOUT: break above VAH → trending day UP (go long); break below VAL → trending day DOWN (go short). (b) NO breakout → behaves like a TYPICAL day → fade the edges.";
+    add("BUY (stop)","break > VAH",ref.vah,"breakout → trend up");
+    add("SELL (stop)","break < VAL",ref.val,"breakout → trend down");
+    add("SELL","VAH",ref.vah,"no breakout → typical day, fade");
+    add("BUY","VAL",ref.val,"no breakout → typical day, fade");
+  }
+  return {pos,entries:e,note};
+}
+function classifyOpenContext(ref,open){
+  if(ref.high==null||ref.low==null||isNaN(ref.high)||isNaN(ref.low)) return null;
+  const inRange=open>=ref.low && open<=ref.high;
+  const inValue=open>=ref.val && open<=ref.vah;
+  let key = !inRange ? "out_of_range" : (inValue ? "balance" : "in_range_out_value");
+  return Object.assign({key,inRange,inValue}, OPEN_CONTEXT[key]);
+}
+
+// ---------- rendering ----------
+const $=id=>document.getElementById(id);
+function num(id){const v=parseFloat($(id).value);return isNaN(v)?null:v;}
+function biasClass(cat){return cat==="bullish"?"b-bull":cat==="bearish"?"b-bear":"b-neutral";}
+
+function analyze(){
+  const need=["d1vah","d1poc","d1val","d0vah","d0poc","d0val","open"];
+  if(need.some(id=>num(id)===null)){$("report").innerHTML='<div class="err">Enter D1, D0 value areas and the open to see the analysis. (PDH/PDL optional — needed for the day-type read.)</div>';return;}
+  const d1={vah:num("d1vah"),poc:num("d1poc"),val:num("d1val")};
+  const d0={vah:num("d0vah"),poc:num("d0poc"),val:num("d0val"),high:num("d0pdh"),low:num("d0pdl")};
+  const open=num("open");
+  if(d1.vah<d1.val||d0.vah<d0.val){$("report").innerHTML='<div class="err">VAH cannot be below VAL. Check your inputs.</div>';return;}
+
+  const key=classifyRelationship(d0,d1); const info=RELATIONSHIPS[key];
+  const plan=buildEntryPlan(info.cat,d0,open);
+  const oc=classifyOpenContext(d0,open);
+
+  let html="";
+  html+=`<div class="repline"><div class="k">Relationship · Bias</div>
+    <div class="v">${info.name} &nbsp; <span class="badge ${biasClass(info.cat)}">${info.bias}</span></div>
+    <div class="d">${info.desc}</div></div>`;
+  if(oc){
+    html+=`<div class="repline"><div class="k">Open Context (open vs prior range & value)</div>
+      <div class="v">${oc.name} <span class="pos-pill">· opened ${plan.pos.toUpperCase()} value</span></div>
+      <div class="d">${oc.expect}</div></div>`;
+  } else {
+    html+=`<div class="repline"><div class="k">Open Context</div><div class="d">Enter PDH &amp; PDL to get the expected day-type read.</div></div>`;
+  }
+  let entriesHtml=plan.entries.map(e=>{
+    const isBuy=e.action.startsWith("BUY");
+    const cond=e.cond?`<span class="cond">${e.cond}</span>`:"";
+    return `<div class="entry ${isBuy?'buy':'sell'}"><span class="act">${e.action}</span><span class="lv">${e.level}</span><span class="px">${e.price}</span>${cond}</div>`;
+  }).join("");
+  html+=`<div class="repline"><div class="k">Entry Plan (levels from D0 value area)</div>
+    <div class="d">${plan.note}</div><div class="entries">${entriesHtml}</div></div>`;
+  html+=`<div class="repline"><div class="d">Reminder: the bias is a guideline — let the open / price action confirm it before acting.</div></div>`;
+  $("report").innerHTML=html;
+}
+
+// ---------- presets ----------
+const PRESETS=[
+  ["Bullish · imbalance open",      {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22300}],
+  ["Bullish · in-range out-value",  {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22230}],
+  ["Bullish · balance open",        {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
+  ["Bullish · open below (reject)", {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22080}],
+  ["Bearish · imbalance open",      {d1vah:21950,d1poc:21900,d1val:21850,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22000}],
+  ["Bearish · balance open",        {d1vah:21950,d1poc:21900,d1val:21850,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
+  ["Range (Outside) · fade",        {d1vah:22300,d1poc:22150,d1val:22000,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
+  ["Breakout (Inside)",{d1vah:22170,d1poc:22150,d1val:22130,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
+];
+function loadPreset(p){for(const k in p)$(k).value=p[k];analyze();}
+const pb=$("presetBtns");
+PRESETS.forEach(([label,p])=>{const b=document.createElement("button");b.textContent=label;b.onclick=()=>loadPreset(p);pb.appendChild(b);});
+
+// recompute on any input change
+document.querySelectorAll("input").forEach(i=>i.addEventListener("input",analyze));
+loadPreset(PRESETS[0][1]);   // start with a live example
+</script>
+</body>
+</html>
