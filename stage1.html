@@ -79,6 +79,9 @@
   .clearbtn{background:var(--chip);border:1px solid var(--line);color:var(--muted);
     border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;}
   .clearbtn:hover{border-color:var(--sell);color:var(--sell);}
+  .diagram{margin-top:18px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:12px 10px;}
+  .diagram:empty{display:none;}
 </style>
 </head>
 <body>
@@ -117,6 +120,7 @@
   </div>
 
   <div id="report" class="report"></div>
+  <div id="diagram" class="diagram"></div>
 
   <footer>Pivot Boss Trading System · Stage 1 · logic mirrors <code>value_area_relationship.py</code></footer>
 </div>
@@ -208,6 +212,7 @@ function num(id){const v=parseFloat($(id).value);return isNaN(v)?null:v;}
 function biasClass(cat){return cat==="bullish"?"b-bull":cat==="bearish"?"b-bear":"b-neutral";}
 
 function analyze(){
+  $("diagram").innerHTML="";
   const need=["d1vah","d1poc","d1val","d0vah","d0poc","d0val","open"];
   if(need.some(id=>num(id)===null)){$("report").innerHTML='<div class="err">Enter D1, D0 value areas and the open to see the analysis. (PDH/PDL optional — needed for the day-type read.)</div>';return;}
   const d1={vah:num("d1vah"),poc:num("d1poc"),val:num("d1val")};
@@ -237,6 +242,65 @@ function analyze(){
   html+=`<div class="trades"><div class="k">Trades · levels from D1</div>${entriesHtml}
       <div class="note">${plan.note}</div></div>`;
   $("report").innerHTML=html;
+  renderDiagram(d1, (d0.high!=null && d0.low!=null), d0.high, d0.low, open, plan);
+}
+
+// ---------- diagram: value area + range + open + entry points ----------
+function renderDiagram(d1, hasRange, pdh, pdl, open, plan){
+  const box=$("diagram");
+  const W=760, H=430, mt=26, mb=28, plotH=H-mt-mb;
+  const bandL=150, bandR=330;
+  let levels=[d1.vah,d1.val,d1.poc];
+  if(open!=null && !isNaN(open)) levels.push(open);
+  if(hasRange) levels.push(pdh,pdl);
+  levels=levels.filter(v=>v!=null && !isNaN(v));
+  if(levels.length<2){ box.innerHTML=""; return; }
+  let lo=Math.min(...levels), hi=Math.max(...levels);
+  let span=(hi-lo)||1; const pad=span*0.10; lo-=pad; hi+=pad; span=hi-lo;
+  const Y=p=> mt+(hi-p)/span*plotH;
+  const fmt=v=> Math.round(v*100)/100;
+  const L=(p,name,color)=>{
+    s+=`<text x="${bandL-24}" y="${Y(p)+4}" fill="#e7eef5" font-size="11" text-anchor="end">${fmt(p)}</text>`;
+    s+=`<text x="${bandL+6}" y="${Y(p)+4}" fill="${color}" font-size="11">${name}</text>`;
+  };
+
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet">`;
+  s+=`<text x="${bandL-24}" y="14" fill="#9fb0c0" font-size="11">D1 value area &amp; prior-day range — open &amp; entries</text>`;
+
+  // prior-day range band (PDL..PDH)
+  if(hasRange){
+    const yT=Y(Math.max(pdh,pdl)), yB=Y(Math.min(pdh,pdl));
+    s+=`<rect x="${bandL-18}" y="${yT}" width="${(bandR-bandL)+36}" height="${Math.max(yB-yT,1)}" fill="rgba(159,176,192,.07)" stroke="#2a3744"/>`;
+    s+=`<text x="${bandR+12}" y="${yT+4}" fill="#9fb0c0" font-size="11">PDH ${fmt(Math.max(pdh,pdl))}</text>`;
+    s+=`<text x="${bandR+12}" y="${yB+4}" fill="#9fb0c0" font-size="11">PDL ${fmt(Math.min(pdh,pdl))}</text>`;
+  }
+  // D1 value area band (VAL..VAH)
+  const yvT=Y(d1.vah), yvB=Y(d1.val);
+  s+=`<rect x="${bandL}" y="${yvT}" width="${bandR-bandL}" height="${Math.max(yvB-yvT,1)}" fill="rgba(39,192,138,.13)" stroke="#27c08a"/>`;
+  L(d1.vah,"VAH","#27c08a");
+  L(d1.val,"VAL","#27c08a");
+  // POC (dashed amber)
+  s+=`<line x1="${bandL}" y1="${Y(d1.poc)}" x2="${bandR}" y2="${Y(d1.poc)}" stroke="#f5a623" stroke-dasharray="5 4"/>`;
+  L(d1.poc,"POC","#f5a623");
+  // OPEN (white dashed across)
+  if(open!=null && !isNaN(open)){
+    s+=`<line x1="${bandL-18}" y1="${Y(open)}" x2="${W-14}" y2="${Y(open)}" stroke="#e7eef5" stroke-width="1.5" stroke-dasharray="2 3"/>`;
+    s+=`<text x="${bandL-24}" y="${Y(open)+4}" fill="#e7eef5" font-size="11" font-weight="bold" text-anchor="end">OPEN ${fmt(open)}</text>`;
+  }
+  // entry markers on the right (anti-overlap)
+  const ex=bandR+120; let lastY=-99;
+  const sorted=plan.entries.map(e=>({...e,ay:Y(e.price)})).sort((a,b)=>a.ay-b.ay);
+  sorted.forEach(e=>{
+    let y=e.ay; if(y-lastY<15) y=lastY+15; lastY=y;
+    const isBuy=e.action.startsWith("BUY"); const c=isBuy?"#27c08a":"#e2553e";
+    const tri=isBuy ? `${ex-12},${y+4} ${ex-2},${y+4} ${ex-7},${y-4}`
+                    : `${ex-12},${y-4} ${ex-2},${y-4} ${ex-7},${y+4}`;
+    s+=`<line x1="${bandR}" y1="${e.ay}" x2="${ex-14}" y2="${y}" stroke="${c}" stroke-width="1" opacity=".45"/>`;
+    s+=`<polygon points="${tri}" fill="${c}"/>`;
+    s+=`<text x="${ex+4}" y="${y+4}" fill="${c}" font-size="11">${e.action} @ ${e.level} (${fmt(e.price)})</text>`;
+  });
+  s+=`</svg>`;
+  box.innerHTML=s;
 }
 
 // ---------- persistence: remember inputs across reloads ----------
