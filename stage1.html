@@ -109,11 +109,6 @@
     </div>
   </div>
 
-  <div class="presets">
-    <div class="lbl">Quick demo scenarios (click to load)</div>
-    <div id="presetBtns"></div>
-  </div>
-
   <div id="report" class="report"></div>
 
   <footer>Pivot Boss Trading System · Stage 1 · logic mirrors <code>value_area_relationship.py</code></footer>
@@ -237,17 +232,6 @@ function analyze(){
   $("report").innerHTML=html;
 }
 
-// ---------- presets ----------
-const PRESETS=[
-  ["Bullish · imbalance open",      {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22300}],
-  ["Bullish · in-range out-value",  {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22230}],
-  ["Bullish · balance open",        {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
-  ["Bullish · open below (reject)", {d1vah:22320,d1poc:22280,d1val:22240,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22080}],
-  ["Bearish · imbalance open",      {d1vah:21950,d1poc:21900,d1val:21850,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22000}],
-  ["Bearish · balance open",        {d1vah:21950,d1poc:21900,d1val:21850,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
-  ["Range (Outside) · fade",        {d1vah:22300,d1poc:22150,d1val:22000,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
-  ["Breakout (Inside)",{d1vah:22170,d1poc:22150,d1val:22130,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
-];
 // ---------- persistence: remember inputs across reloads ----------
 const STORE_KEY="pivotboss_stage1_inputs";
 const allInputs=()=>Array.from(document.querySelectorAll("input"));
@@ -265,15 +249,12 @@ function restoreInputs(){
   return any;
 }
 
-function loadPreset(p){for(const k in p)$(k).value=p[k];saveInputs();analyze();}
-const pb=$("presetBtns");
-PRESETS.forEach(([label,p])=>{const b=document.createElement("button");b.textContent=label;b.onclick=()=>loadPreset(p);pb.appendChild(b);});
-
-// recompute AND save on any input change
+// recompute AND save on any input change — values persist until you change them
 document.querySelectorAll("input").forEach(i=>i.addEventListener("input",()=>{saveInputs();analyze();}));
 
-// on open: restore your saved inputs; only fall back to a preset if none saved
-if(restoreInputs()){analyze();}else{loadPreset(PRESETS[0][1]);}
+// on open: restore your saved inputs and compute (blank until you enter data)
+restoreInputs();
+analyze();
 </script>
 </body>
 </html>
