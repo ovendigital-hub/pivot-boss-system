@@ -248,13 +248,32 @@ const PRESETS=[
   ["Range (Outside) · fade",        {d1vah:22300,d1poc:22150,d1val:22000,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
   ["Breakout (Inside)",{d1vah:22170,d1poc:22150,d1val:22130,d0vah:22200,d0poc:22150,d0val:22100,d0pdh:22260,d0pdl:22050,open:22150}],
 ];
-function loadPreset(p){for(const k in p)$(k).value=p[k];analyze();}
+// ---------- persistence: remember inputs across reloads ----------
+const STORE_KEY="pivotboss_stage1_inputs";
+const allInputs=()=>Array.from(document.querySelectorAll("input"));
+function saveInputs(){
+  const data={};
+  allInputs().forEach(i=>{if(i.id) data[i.id]=i.value;});
+  try{localStorage.setItem(STORE_KEY,JSON.stringify(data));}catch(e){}
+}
+function restoreInputs(){
+  let data=null;
+  try{data=JSON.parse(localStorage.getItem(STORE_KEY)||"null");}catch(e){}
+  if(!data) return false;
+  let any=false;
+  allInputs().forEach(i=>{if(i.id && data[i.id]!==undefined && data[i.id]!==""){i.value=data[i.id];any=true;}});
+  return any;
+}
+
+function loadPreset(p){for(const k in p)$(k).value=p[k];saveInputs();analyze();}
 const pb=$("presetBtns");
 PRESETS.forEach(([label,p])=>{const b=document.createElement("button");b.textContent=label;b.onclick=()=>loadPreset(p);pb.appendChild(b);});
 
-// recompute on any input change
-document.querySelectorAll("input").forEach(i=>i.addEventListener("input",analyze));
-loadPreset(PRESETS[0][1]);   // start with a live example
+// recompute AND save on any input change
+document.querySelectorAll("input").forEach(i=>i.addEventListener("input",()=>{saveInputs();analyze();}));
+
+// on open: restore your saved inputs; only fall back to a preset if none saved
+if(restoreInputs()){analyze();}else{loadPreset(PRESETS[0][1]);}
 </script>
 </body>
 </html>
