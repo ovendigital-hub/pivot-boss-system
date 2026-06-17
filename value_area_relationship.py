@@ -188,13 +188,11 @@ def build_entry_plan(category: str, ref: ValueArea, open_price: float) -> dict:
         # Inside Value day has two paths:
         #  (a) a breakout beyond the value area => trending day (trade with it)
         #  (b) no breakout => behaves like a Typical day (fade the edges)
-        note = ("Inside Value (breakout) day — two paths. (a) BREAKOUT: break above "
-                "VAH → trending day UP (go long); break below VAL → trending day DOWN "
-                "(go short). (b) NO breakout → behaves like a TYPICAL day → fade the edges.")
-        add("BUY (stop)", "break > VAH", ref.vah, "breakout → trend up")
-        add("SELL (stop)", "break < VAL", ref.val, "breakout → trend down")
-        add("SELL", "VAH", ref.vah, "no breakout → typical day, fade")
-        add("BUY", "VAL", ref.val, "no breakout → typical day, fade")
+        note = ("Trade the value-area break; if it doesn't break, fade like a Typical day.")
+        add("BUY (stop)", "break > VAH", ref.vah, "trend up")
+        add("SELL (stop)", "break < VAL", ref.val, "trend down")
+        add("SELL", "VAH", ref.vah, "no breakout → fade")
+        add("BUY", "VAL", ref.val, "no breakout → fade")
 
     return {"open_position": pos, "entries": entries, "note": note}
 
@@ -221,6 +219,13 @@ OPEN_CONTEXT = {
                   "(a) the gap holds / BREAKOUT → Trend or Double-Distribution day; "
                   "(b) else price falls back INTO the range → Typical day.",
     },
+}
+
+# short, decision-style day-type labels
+DAYTYPE_SHORT = {
+    "balance":            "Balance → Sideways / Typical day",
+    "in_range_out_value": "Typical day (Trending if it breaks the range)",
+    "out_of_range":       "Imbalance → Trending / Double-Distribution day likely",
 }
 
 
@@ -274,28 +279,18 @@ def print_report(r: dict) -> None:
     print(line)
     print("  PIVOT BOSS — STAGE 1   ·   Value Area Bias + Open Entry Plan")
     print(line)
-    print(f"  {d1.label:<20} VAH={d1.vah:<9g} POC={d1.poc:<9g} VAL={d1.val:<9g}")
-    rng = f"  [PDH={d0.high:g} PDL={d0.low:g}]" if d0.has_range else ""
-    print(f"  {d0.label:<20} VAH={d0.vah:<9g} POC={d0.poc:<9g} VAL={d0.val:<9g}  <- reference")
-    if rng:
-        print(f"  {'':<20} range:{rng.strip()}")
-    print(f"  Today's OPEN        {r['open_price']:g}  (opened {r['plan']['open_position'].upper()} value)")
+    pdh = f"PDH={d0.high:g} PDL={d0.low:g}" if d0.has_range else ""
+    print(f"  D1 (present)   VAH={d1.vah:<9g} POC={d1.poc:<9g} VAL={d1.val:<9g}  {pdh}")
+    print(f"  D0 (previous)  VAH={d0.vah:<9g} POC={d0.poc:<9g} VAL={d0.val:<9g}  <- reference value")
+    print(f"  Today's OPEN   {r['open_price']:g}")
     print("-" * 66)
-    print(f"  RELATIONSHIP : {r['name']}")
-    print(f"  BIAS         : {r['bias']}")
-    print(f"  {r['desc']}")
-    if r.get("open_context"):
-        oc = r["open_context"]
-        print("-" * 66)
-        print(f"  OPEN CONTEXT : {oc['name']}")
-        print(f"  {oc['expect']}")
-    print("-" * 66)
-    print(f"  PLAN: {r['plan']['note']}")
+    daytype = DAYTYPE_SHORT.get(r["open_context"]["key"], "") if r.get("open_context") else "(enter PDH/PDL)"
+    print(f"  DECISION : {r['bias'].upper()}   ·   {daytype}")
+    print(f"             {r['name']}, opened {r['plan']['open_position'].upper()} value")
+    print("  TRADES:")
     for e in r["plan"]["entries"]:
         cond = f"   [{e['cond']}]" if e.get("cond") else ""
-        print(f"      → {e['action']:<11} {e['level']:<14} @ {e['price']:g}{cond}")
-    print("-" * 66)
-    print("  Reminder: bias is a guideline — let the open/price action confirm it.")
+        print(f"      {e['action']:<11} @ {e['level']:<14} {e['price']:g}{cond}")
     print(line)
     print()
 
@@ -346,7 +341,7 @@ def _demo():
         ("Bearish bias, open out-of-range below", (21950, 21900, 21850), 22000),
         ("Bearish bias, open in balance", (21950, 21900, 21850), 22150),
         ("Range (Outside) day, fade edges", (22300, 22150, 22000), 22150),
-        ("Breakout (Inside) day — placeholder", (22170, 22150, 22130), 22150),
+        ("Breakout (Inside) day", (22170, 22150, 22130), 22150),
     ]
     for title, d1v, op in cases:
         d1 = ValueArea("D1 (present day)", vah=d1v[0], poc=d1v[1], val=d1v[2])

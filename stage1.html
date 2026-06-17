@@ -39,7 +39,17 @@
     border-radius:18px;padding:5px 12px;margin:3px;font-size:12.5px;cursor:pointer;}
   .presets button:hover{border-color:var(--accent);color:var(--accent);}
 
-  .report{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+  .report{margin-top:20px;}
+  .decision{display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px 12px 0 0;padding:18px 22px;}
+  .decision .badge{font-size:18px;padding:6px 16px;}
+  .decision .daytype{font-size:15px;color:var(--ink);font-weight:600;}
+  .subline{background:var(--panel);border-left:1px solid var(--line);border-right:1px solid var(--line);
+    padding:0 22px 12px;color:var(--muted);font-size:13px;margin-top:-2px;}
+  .trades{background:var(--panel2);border:1px solid var(--line);border-radius:0 0 12px 12px;padding:14px 22px 16px;}
+  .trades .k{font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+  .trades .note{margin-top:10px;color:var(--muted);font-size:12.5px;font-style:italic;}
+  .report-old{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
   .repline{padding:13px 20px;border-bottom:1px solid var(--line);}
   .repline:last-child{border-bottom:none;}
   .repline .k{font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-bottom:3px;}
@@ -53,7 +63,7 @@
 
   .entries{margin-top:8px;}
   .entry{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:8px;
-    background:var(--panel2);margin:6px 0;font-size:14px;}
+    background:var(--bg);border:1px solid var(--line);margin:6px 0;font-size:14px;}
   .entry .act{font-weight:700;width:90px;}
   .entry.buy .act{color:var(--buy);}
   .entry.sell .act{color:var(--sell);}
@@ -77,18 +87,18 @@
 
   <div class="grid">
     <div class="card">
-      <h3>D1 — Present day value area</h3>
+      <h3>D1 — Present day</h3>
       <div class="field"><label>Value Area High (VAH)</label><input id="d1vah" type="number" step="0.05"></div>
       <div class="field"><label>Point of Control (POC)</label><input id="d1poc" type="number" step="0.05"></div>
       <div class="field"><label>Value Area Low (VAL)</label><input id="d1val" type="number" step="0.05"></div>
+      <div class="field"><label>Prev Day High (PDH)</label><input id="d0pdh" type="number" step="0.05"></div>
+      <div class="field"><label>Prev Day Low (PDL)</label><input id="d0pdl" type="number" step="0.05"></div>
     </div>
     <div class="card d0">
-      <h3>D0 — Previous day (reference)</h3>
+      <h3>D0 — Previous day (reference value area)</h3>
       <div class="field"><label>Value Area High (VAH)</label><input id="d0vah" type="number" step="0.05"></div>
       <div class="field"><label>Point of Control (POC)</label><input id="d0poc" type="number" step="0.05"></div>
       <div class="field"><label>Value Area Low (VAL)</label><input id="d0val" type="number" step="0.05"></div>
-      <div class="field"><label>Prev Day High (PDH)</label><input id="d0pdh" type="number" step="0.05"></div>
-      <div class="field"><label>Prev Day Low (PDL)</label><input id="d0pdl" type="number" step="0.05"></div>
     </div>
   </div>
 
@@ -168,11 +178,11 @@ function buildEntryPlan(cat,ref,open){
   } else if(cat==="range"){
     note="Range / sideways day — fade the value-area edges.";add("SELL","VAH",ref.vah);add("BUY","VAL",ref.val);
   } else if(cat==="breakout"){
-    note="Inside Value (breakout) day — two paths. (a) BREAKOUT: break above VAH → trending day UP (go long); break below VAL → trending day DOWN (go short). (b) NO breakout → behaves like a TYPICAL day → fade the edges.";
-    add("BUY (stop)","break > VAH",ref.vah,"breakout → trend up");
-    add("SELL (stop)","break < VAL",ref.val,"breakout → trend down");
-    add("SELL","VAH",ref.vah,"no breakout → typical day, fade");
-    add("BUY","VAL",ref.val,"no breakout → typical day, fade");
+    note="Trade the value-area break; if it doesn't break, fade like a Typical day.";
+    add("BUY (stop)","break > VAH",ref.vah,"trend up");
+    add("SELL (stop)","break < VAL",ref.val,"trend down");
+    add("SELL","VAH",ref.vah,"no breakout → fade");
+    add("BUY","VAL",ref.val,"no breakout → fade");
   }
   return {pos,entries:e,note};
 }
@@ -183,6 +193,12 @@ function classifyOpenContext(ref,open){
   let key = !inRange ? "out_of_range" : (inValue ? "balance" : "in_range_out_value");
   return Object.assign({key,inRange,inValue}, OPEN_CONTEXT[key]);
 }
+// short, decision-style day-type labels
+const DAYTYPE_SHORT = {
+  balance:            "Balance → Sideways / Typical day",
+  in_range_out_value: "Typical day (Trending if it breaks the range)",
+  out_of_range:       "Imbalance → Trending / Double-Distribution day likely",
+};
 
 // ---------- rendering ----------
 const $=id=>document.getElementById(id);
@@ -201,25 +217,22 @@ function analyze(){
   const plan=buildEntryPlan(info.cat,d0,open);
   const oc=classifyOpenContext(d0,open);
 
-  let html="";
-  html+=`<div class="repline"><div class="k">Relationship · Bias</div>
-    <div class="v">${info.name} &nbsp; <span class="badge ${biasClass(info.cat)}">${info.bias}</span></div>
-    <div class="d">${info.desc}</div></div>`;
-  if(oc){
-    html+=`<div class="repline"><div class="k">Open Context (open vs prior range & value)</div>
-      <div class="v">${oc.name} <span class="pos-pill">· opened ${plan.pos.toUpperCase()} value</span></div>
-      <div class="d">${oc.expect}</div></div>`;
-  } else {
-    html+=`<div class="repline"><div class="k">Open Context</div><div class="d">Enter PDH &amp; PDL to get the expected day-type read.</div></div>`;
-  }
+  // ---- DECISION line: bias + likely day type ----
+  const dayType = oc ? DAYTYPE_SHORT[oc.key] : "enter PDH/PDL for day type";
+  let html=`<div class="decision">
+      <span class="badge ${biasClass(info.cat)}">${info.bias}</span>
+      <span class="daytype">${dayType}</span>
+    </div>
+    <div class="subline">${info.name} &nbsp;·&nbsp; opened <b>${plan.pos.toUpperCase()}</b> value</div>`;
+
+  // ---- TRADES ----
   let entriesHtml=plan.entries.map(e=>{
     const isBuy=e.action.startsWith("BUY");
     const cond=e.cond?`<span class="cond">${e.cond}</span>`:"";
-    return `<div class="entry ${isBuy?'buy':'sell'}"><span class="act">${e.action}</span><span class="lv">${e.level}</span><span class="px">${e.price}</span>${cond}</div>`;
+    return `<div class="entry ${isBuy?'buy':'sell'}"><span class="act">${e.action}</span><span class="lv">@ ${e.level}</span><span class="px">${e.price}</span>${cond}</div>`;
   }).join("");
-  html+=`<div class="repline"><div class="k">Entry Plan (levels from D0 value area)</div>
-    <div class="d">${plan.note}</div><div class="entries">${entriesHtml}</div></div>`;
-  html+=`<div class="repline"><div class="d">Reminder: the bias is a guideline — let the open / price action confirm it before acting.</div></div>`;
+  html+=`<div class="trades"><div class="k">Trades</div>${entriesHtml}
+      <div class="note">${plan.note}</div></div>`;
   $("report").innerHTML=html;
 }
 
