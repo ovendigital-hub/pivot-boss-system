@@ -42,6 +42,7 @@ class ValueArea:
     poc: float
     high: float = None   # session High  (for D0 = PDH, Previous Day High)
     low: float = None    # session Low   (for D0 = PDL, Previous Day Low)
+    close: float = None  # session Close (for D0 = PDC, Previous Day Close)
 
     def __post_init__(self):
         if self.vah < self.val:
@@ -221,6 +222,27 @@ OPEN_CONTEXT = {
     },
 }
 
+# --------------------------------------------------------------------------
+# Pivot levels from the prior day's High / Low / Close
+# --------------------------------------------------------------------------
+def floor_pivots(h, l, c):
+    pp = (h + l + c) / 3
+    r1, s1 = 2 * pp - l, 2 * pp - h
+    r2, s2 = pp + (h - l), pp - (h - l)
+    r3, s3 = r1 + (h - l), s1 - (h - l)
+    r4, s4 = r3 + (r2 - r1), s3 - (s1 - s2)
+    return {"pp": pp, "r1": r1, "r2": r2, "r3": r3, "r4": r4,
+            "s1": s1, "s2": s2, "s3": s3, "s4": s4}
+
+
+def central_pivot_range(h, l, c):
+    pp = (h + l + c) / 3
+    bc_raw = (h + l) / 2
+    tc_raw = (pp - bc_raw) + pp
+    tc, bc = max(tc_raw, bc_raw), min(tc_raw, bc_raw)
+    return {"pp": pp, "tc": tc, "bc": bc, "width": tc - bc}
+
+
 # short, decision-style day-type labels
 DAYTYPE_SHORT = {
     "balance":            "Balance → Sideways / Typical day",
@@ -264,10 +286,14 @@ def analyze(d0: ValueArea, d1: ValueArea, open_price: float,
     # The open is read against D1's value area and the previous day's range (PDH/PDL).
     plan = build_entry_plan(info["category"], ref=d1, open_price=open_price)
     open_ctx = classify_open_context(d1, d0.high, d0.low, open_price)
+    pivots = None
+    if d0.high is not None and d0.low is not None and d0.close is not None:
+        pivots = {"floor": floor_pivots(d0.high, d0.low, d0.close),
+                  "cpr": central_pivot_range(d0.high, d0.low, d0.close)}
     return {
         "key": key, "name": info["name"], "bias": info["bias"],
         "category": info["category"], "desc": info["desc"],
-        "plan": plan, "open_context": open_ctx,
+        "plan": plan, "open_context": open_ctx, "pivots": pivots,
         "d0": d0, "d1": d1, "open_price": open_price,
     }
 
@@ -294,6 +320,14 @@ def print_report(r: dict) -> None:
     for e in r["plan"]["entries"]:
         cond = f"   [{e['cond']}]" if e.get("cond") else ""
         print(f"      {e['action']:<11} @ {e['level']:<14} {e['price']:g}{cond}")
+    if r.get("pivots"):
+        fp = r["pivots"]["floor"]
+        cp = r["pivots"]["cpr"]
+        print("-" * 66)
+        print(f"  FLOOR PIVOTS  R: {fp['r1']:g}  {fp['r2']:g}  {fp['r3']:g}  {fp['r4']:g}")
+        print(f"                PP: {fp['pp']:g}")
+        print(f"                S: {fp['s1']:g}  {fp['s2']:g}  {fp['s3']:g}  {fp['s4']:g}")
+        print(f"  CPR           TC {cp['tc']:g}  PP {cp['pp']:g}  BC {cp['bc']:g}  (width {cp['width']:g})")
     print(line)
     print()
 
@@ -322,9 +356,10 @@ def run_interactive():
     d1 = get_value_area("D1 (present day)")
     d0 = get_value_area("D0 (previous day)")
     # Previous day's full range (PDH/PDL) — used for the open-context / day-type read.
-    print("\n--- Previous day (D0) range, for open-context ---")
+    print("\n--- Previous day (D0) High/Low/Close, for day-type & pivots ---")
     d0.high = _ask_float("  Previous Day High (PDH): ")
     d0.low = _ask_float("  Previous Day Low  (PDL): ")
+    d0.close = _ask_float("  Previous Day Close (PDC): ")
     open_price = _ask_float("\nToday's OPEN price: ")
     print_report(analyze(d0, d1, open_price))
 
@@ -333,8 +368,8 @@ def run_interactive():
 # Demo / self-test
 # --------------------------------------------------------------------------
 def _demo():
-    # D0 reference (previous day): VAH 22200 / POC 22150 / VAL 22100, range 22260-22050
-    D0 = (22200, 22150, 22100, 22260, 22050)   # vah, poc, val, PDH, PDL
+    # D0 reference (previous day): VAH 22200 / POC 22150 / VAL 22100, range 22260-22050, close 22150
+    D0 = (22200, 22150, 22100, 22260, 22050, 22150)   # vah, poc, val, PDH, PDL, PDC
     cases = [
         # title, D1(vah,poc,val), open
         ("Bullish bias, open out-of-range (imbalance)", (22320, 22280, 22240), 22300),
@@ -349,7 +384,7 @@ def _demo():
     for title, d1v, op in cases:
         d1 = ValueArea("D1 (present day)", vah=d1v[0], poc=d1v[1], val=d1v[2])
         d0 = ValueArea("D0 (previous day)", vah=D0[0], poc=D0[1], val=D0[2],
-                       high=D0[3], low=D0[4])
+                       high=D0[3], low=D0[4], close=D0[5])
         print(f"\n### Scenario: {title}")
         print_report(analyze(d0, d1, op))
 
