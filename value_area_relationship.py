@@ -229,15 +229,17 @@ DAYTYPE_SHORT = {
 }
 
 
-def classify_open_context(ref: ValueArea, open_price: float) -> dict:
+def classify_open_context(value_ref: ValueArea, high: float, low: float,
+                          open_price: float) -> dict:
     """
-    Classify today's open against the PREVIOUS day's range (PDH-PDL) and value
-    area (VAH-VAL). `ref` must carry .high (PDH) and .low (PDL).
+    Classify today's open against the previous day's RANGE (PDH-PDL) and the
+    value area we trade against (D1).  `value_ref` supplies VAH/VAL; high/low
+    are the previous day's PDH/PDL.
     """
-    if not ref.has_range:
+    if high is None or low is None:
         return None
-    in_range = ref.low <= open_price <= ref.high
-    in_value = ref.val <= open_price <= ref.vah
+    in_range = low <= open_price <= high
+    in_value = value_ref.val <= open_price <= value_ref.vah
 
     if not in_range:               # out of range  => also out of value
         key = "out_of_range"
@@ -258,9 +260,10 @@ def analyze(d0: ValueArea, d1: ValueArea, open_price: float,
             unchanged_tol_pct: float = 0.05) -> dict:
     key = classify_relationship(d0, d1, unchanged_tol_pct)
     info = RELATIONSHIPS[key]
-    # Reference value area / range for today = the PREVIOUS day (D0), carried forward.
-    plan = build_entry_plan(info["category"], ref=d0, open_price=open_price)
-    open_ctx = classify_open_context(d0, open_price)
+    # Buy/sell levels come from the PRESENT day (D1). D0 is only for the bias.
+    # The open is read against D1's value area and the previous day's range (PDH/PDL).
+    plan = build_entry_plan(info["category"], ref=d1, open_price=open_price)
+    open_ctx = classify_open_context(d1, d0.high, d0.low, open_price)
     return {
         "key": key, "name": info["name"], "bias": info["bias"],
         "category": info["category"], "desc": info["desc"],
@@ -280,8 +283,8 @@ def print_report(r: dict) -> None:
     print("  PIVOT BOSS — STAGE 1   ·   Value Area Bias + Open Entry Plan")
     print(line)
     pdh = f"PDH={d0.high:g} PDL={d0.low:g}" if d0.has_range else ""
-    print(f"  D1 (present)   VAH={d1.vah:<9g} POC={d1.poc:<9g} VAL={d1.val:<9g}  {pdh}")
-    print(f"  D0 (previous)  VAH={d0.vah:<9g} POC={d0.poc:<9g} VAL={d0.val:<9g}  <- reference value")
+    print(f"  D1 (present)   VAH={d1.vah:<9g} POC={d1.poc:<9g} VAL={d1.val:<9g}  {pdh}   <- trade levels")
+    print(f"  D0 (previous)  VAH={d0.vah:<9g} POC={d0.poc:<9g} VAL={d0.val:<9g}  (bias comparison only)")
     print(f"  Today's OPEN   {r['open_price']:g}")
     print("-" * 66)
     daytype = DAYTYPE_SHORT.get(r["open_context"]["key"], "") if r.get("open_context") else "(enter PDH/PDL)"

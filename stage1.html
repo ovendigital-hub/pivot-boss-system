@@ -186,10 +186,10 @@ function buildEntryPlan(cat,ref,open){
   }
   return {pos,entries:e,note};
 }
-function classifyOpenContext(ref,open){
-  if(ref.high==null||ref.low==null||isNaN(ref.high)||isNaN(ref.low)) return null;
-  const inRange=open>=ref.low && open<=ref.high;
-  const inValue=open>=ref.val && open<=ref.vah;
+function classifyOpenContext(valueRef,high,low,open){
+  if(high==null||low==null||isNaN(high)||isNaN(low)) return null;
+  const inRange=open>=low && open<=high;
+  const inValue=open>=valueRef.val && open<=valueRef.vah;
   let key = !inRange ? "out_of_range" : (inValue ? "balance" : "in_range_out_value");
   return Object.assign({key,inRange,inValue}, OPEN_CONTEXT[key]);
 }
@@ -214,8 +214,9 @@ function analyze(){
   if(d1.vah<d1.val||d0.vah<d0.val){$("report").innerHTML='<div class="err">VAH cannot be below VAL. Check your inputs.</div>';return;}
 
   const key=classifyRelationship(d0,d1); const info=RELATIONSHIPS[key];
-  const plan=buildEntryPlan(info.cat,d0,open);
-  const oc=classifyOpenContext(d0,open);
+  // Buy/sell levels come from the PRESENT day (D1). D0 is only for the bias.
+  const plan=buildEntryPlan(info.cat,d1,open);
+  const oc=classifyOpenContext(d1,d0.high,d0.low,open);
 
   // ---- DECISION line: bias + likely day type ----
   const dayType = oc ? DAYTYPE_SHORT[oc.key] : "enter PDH/PDL for day type";
@@ -231,7 +232,7 @@ function analyze(){
     const cond=e.cond?`<span class="cond">${e.cond}</span>`:"";
     return `<div class="entry ${isBuy?'buy':'sell'}"><span class="act">${e.action}</span><span class="lv">@ ${e.level}</span><span class="px">${e.price}</span>${cond}</div>`;
   }).join("");
-  html+=`<div class="trades"><div class="k">Trades</div>${entriesHtml}
+  html+=`<div class="trades"><div class="k">Trades · levels from D1</div>${entriesHtml}
       <div class="note">${plan.note}</div></div>`;
   $("report").innerHTML=html;
 }
