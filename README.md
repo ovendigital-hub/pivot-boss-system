@@ -41,6 +41,13 @@ as a percentage of the pivot: **Narrow** below 0.10%, **Average** 0.10–0.20%,
 From the previous day's H/L/C: H1–H4 / L1–L4 = C ± (H − L) × 1.1 / (12, 6, 4, 2);
 H5 = (H / L) × C; L5 = C − (H5 − C).
 
+## Outlook for tomorrow
+A summary table that needs no open: value area relationship, spot close vs D1
+value, CPR width, Camarilla levels and the volume profile shape (picked by hand),
+plus an overall line. PDH/PDL/PDC are those of the latest completed session, the
+same day as D1. Direction comes from the value relationship (**Mixed** if a P or b
+shape contradicts it); CPR width suggests range or trend.
+
 ## Files
 - `value_area_relationship.py` — the Stage 1 engine (Python CLI).
 - `stage1.html` — a self-contained interactive browser tool (JS mirrors the Python logic).

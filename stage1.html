@@ -71,6 +71,15 @@
   .pivgrid .cprw{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:10px;
     border:1px solid var(--cpr);color:var(--cpr);font-size:12px;font-weight:700;}
 
+  .outlook{margin-top:10px;}
+  .outlook table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  .outlook th{text-align:left;font-size:11.5px;color:var(--accent2);padding:3px 8px 3px 0;}
+  .outlook td{padding:4px 8px 4px 0;border-top:1px solid var(--line);vertical-align:top;}
+  .outlook td:first-child{color:var(--muted);white-space:nowrap;}
+  .outlook tr.overall td{font-weight:700;color:var(--accent);}
+  .field select{width:150px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+    border-radius:6px;padding:5px 6px;font-size:13.5px;}
+
   .diagram{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;}
   .diagram:empty{display:none;}
   .diagram svg{width:100%;height:330px;display:block;}
@@ -96,6 +105,10 @@
         <div class="field"><label>Prev Day High (PDH)</label><input id="d0pdh" type="number" step="0.05"></div>
         <div class="field"><label>Prev Day Low (PDL)</label><input id="d0pdl" type="number" step="0.05"></div>
         <div class="field"><label>Prev Day Close (PDC)</label><input id="d0pdc" type="number" step="0.05"></div>
+        <div class="field"><label>Volume profile shape</label><select id="shape">
+          <option value="">Select…</option><option value="P">P</option><option value="b">b</option>
+          <option value="D">D</option><option value="B">B (double)</option><option value="thin">Thin / elongated</option>
+        </select></div>
       </div>
       <div class="card d0">
         <h3>D0 — Previous day (for bias)</h3>
@@ -203,39 +216,93 @@ function camarillaPivots(h,l,c){
   return out;
 }
 
+// ===== outlook for tomorrow (H/L/C = same day as D1; no open needed) =====
+const PROFILE_SHAPES={
+  P:["P","Volume bunched at the top: short covering or buying, bullish lean"],
+  b:["b","Volume bunched at the bottom: long liquidation or selling, bearish lean"],
+  D:["D","Balanced: range, wait for a breakout"],
+  B:["B","Two distributions: the thin area between them is the key level"],
+  thin:["Thin / elongated","Trend day: expect continuation unless price moves back into value"],
+};
+function spotVsValue(ref,close){
+  if(close>ref.vah) return ["above value","Buyers in control"];
+  if(close<ref.val) return ["below value","Sellers in control"];
+  const third=(ref.vah-ref.val)/3;
+  if(close>ref.vah-third) return ["inside, near VAH","Buyers holding up"];
+  if(close<ref.val+third) return ["inside, near VAL","Sellers pressing"];
+  return ["inside, mid value","Balanced"];
+}
+// direction from the value relationship (checked against shape); CPR width gives range/trend
+function overallOutlook(cat,shape,width){
+  let dir={bullish:"Bullish",bearish:"Bearish",range:"Sideways",breakout:"Breakout watch"}[cat];
+  if((cat==="bullish"&&shape==="b")||(cat==="bearish"&&shape==="P")) dir="Mixed";
+  const day={Narrow:"trend likely",Wide:"range likely",Average:"no strong range/trend signal"}[width]||"range/trend unknown";
+  let action;
+  if(dir==="Bullish"||dir==="Bearish"){
+    const up=dir==="Bullish", side=up?"above":"below", level=up?"H4":"L4";
+    if(width==="Wide") action=`${up?"Buy dips":"Sell rallies"}, don't chase unless ${level} breaks`;
+    else if(width==="Narrow") action=`Look for ${up?"longs":"shorts"}; a break ${side} ${level} confirms`;
+    else action=`${up?"Buy dips near L3":"Sell rallies near H3"}; a break ${side} ${level} adds confidence`;
+  }
+  else if(dir==="Breakout watch"||width==="Narrow") action="Wait for a break above H4 or below L4";
+  else if(width==="Wide") action="Fade H3 / L3; trade a breakout only beyond H4 / L4";
+  else action="No clear edge; wait for the open";
+  return [`${dir}, ${day}`,action];
+}
+function outlookTable(info,d1,close,cp,cam,shape){
+  const rows=[["Value area, D1 vs D0",info.name,info.bias]];
+  if(cp){
+    const [pos,meaning]=spotVsValue(d1,close);
+    rows.push(["Spot close vs D1 value",`${fmtN(close)}, ${pos}`,meaning],
+      ["CPR width",`${cp.widthLabel} (${cp.widthPct.toFixed(2)}%)`,
+        {Narrow:"Trending day more likely",Wide:"Sideways more likely",Average:"No strong signal"}[cp.widthLabel]],
+      ["Camarilla",`H3 ${fmtN(cam.h3)} / L3 ${fmtN(cam.l3)}`,
+        `Fade these; trend only beyond H4 ${fmtN(cam.h4)} or L4 ${fmtN(cam.l4)}`]);
+  } else {
+    ["Spot close vs D1 value","CPR width","Camarilla"].forEach(f=>rows.push([f,"-","Enter PDH, PDL &amp; PDC"]));
+  }
+  rows.push(["Profile shape",...(PROFILE_SHAPES[shape]||["-","Pick the profile shape"])]);
+  const tr=(r,cls="")=>`<tr class="${cls}"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`;
+  return `<div class="panel outlook"><div class="k">Outlook for tomorrow</div><table>
+    <tr><th>Factor</th><th>Reading</th><th>What to expect</th></tr>
+    ${rows.map(r=>tr(r)).join("")}${tr(["Overall",...overallOutlook(info.cat,shape,cp?cp.widthLabel:null)],"overall")}
+  </table></div>`;
+}
+
 // ===== rendering =====
 const $=id=>document.getElementById(id);
-const fmtN=v=>Math.round(v*100)/100;
+const fmtN=v=>Math.round(v);   // display only: whole numbers
 function num(id){const v=parseFloat($(id).value);return isNaN(v)?null:v;}
 function biasClass(cat){return cat==="bullish"?"b-bull":cat==="bearish"?"b-bear":"b-neutral";}
 
 function analyze(){
   $("diagram").innerHTML="";
-  const need=["d1vah","d1poc","d1val","d0vah","d0poc","d0val","open"];
+  const need=["d1vah","d1poc","d1val","d0vah","d0poc","d0val"];
   if(need.some(id=>num(id)===null)){
-    $("report").innerHTML='<div class="hint">Enter D1 &amp; D0 value areas and the open. PDH/PDL give the day-type; add PDC for pivot levels.</div>';return;}
+    $("report").innerHTML='<div class="hint">Enter D1 &amp; D0 value areas for the outlook. Add PDH, PDL &amp; PDC for pivots, and the open for trades.</div>';return;}
   const d1={vah:num("d1vah"),poc:num("d1poc"),val:num("d1val")};
   const d0={vah:num("d0vah"),poc:num("d0poc"),val:num("d0val"),high:num("d0pdh"),low:num("d0pdl")};
   const open=num("open"), pdc=num("d0pdc");
   if(d1.vah<d1.val||d0.vah<d0.val){$("report").innerHTML='<div class="err">VAH cannot be below VAL.</div>';return;}
 
   const key=classifyRelationship(d0,d1); const info=RELATIONSHIPS[key];
-  const plan=buildEntryPlan(info.cat,d1,open);              // levels from D1
-  const oc=classifyOpenContext(d1,d0.high,d0.low,open);
+  const hasOpen=open!==null;
+  const plan=hasOpen?buildEntryPlan(info.cat,d1,open):{pos:null,entries:[],note:"Enter the open to see trades."};  // levels from D1
+  const oc=hasOpen?classifyOpenContext(d1,d0.high,d0.low,open):null;
   let fp=null,cp=null;
   if(d0.high!=null&&d0.low!=null&&pdc!=null){fp=floorPivots(d0.high,d0.low,pdc);cp=cpr(d0.high,d0.low,pdc);}
 
-  const dayType = oc ? oc.name : "enter PDH/PDL for day type";
+  const dayType = oc ? oc.name : (hasOpen?"enter PDH/PDL for day type":"enter the open for day type");
   let html=`<div class="decision">
       <span class="badge ${biasClass(info.cat)}">${info.bias}</span>
       <span class="daytype">${dayType}</span></div>
-    <div class="subline">${info.name} · opened <b>${plan.pos.toUpperCase()}</b> value</div>`;
+    <div class="subline">${info.name}${hasOpen?` · opened <b>${plan.pos.toUpperCase()}</b> value`:""}</div>`;
 
   // trades
   let entriesHtml=plan.entries.map(e=>{
     const isBuy=e.action.startsWith("BUY");
     const cond=e.cond?`<span class="cond">${e.cond}</span>`:"";
-    return `<div class="entry ${isBuy?'buy':'sell'}"><span class="act">${e.action}</span><span class="lv">@ ${e.level}</span><span class="px">${e.price}</span>${cond}</div>`;
+    return `<div class="entry ${isBuy?'buy':'sell'}"><span class="act">${e.action}</span><span class="lv">@ ${e.level}</span><span class="px">${fmtN(e.price)}</span>${cond}</div>`;
   }).join("");
   const tradesBlock=`<div class="panel"><div class="k">Trades · levels from D1</div>${entriesHtml}<div class="note">${plan.note}</div></div>`;
 
@@ -258,8 +325,8 @@ function analyze(){
 
   // camarilla
   let camBlock="";
+  const cam=fp?camarillaPivots(d0.high,d0.low,pdc):null;
   if(fp){
-    const cam=camarillaPivots(d0.high,d0.low,pdc);
     const line=(k)=>`${k.toUpperCase()} ${fmtN(cam[k])}`;
     camBlock=`<div class="panel"><div class="k">Camarilla pivots</div><div class="camlist">
       ${["h5","h4","h3","h2","h1"].map(line).join("<br>")}<br>
@@ -267,6 +334,7 @@ function analyze(){
       ${["l1","l2","l3","l4","l5"].map(line).join("<br>")}</div></div>`;
   }
 
+  html+=outlookTable(info,d1,pdc,cp,cam,$("shape").value);
   html+=`<div class="row2${camBlock?' cam':''}">${tradesBlock}${pivBlock}${camBlock}</div>`;
   $("report").innerHTML=html;
   renderDiagram(d1,(d0.high!=null&&d0.low!=null),d0.high,d0.low,open,plan,cp);
@@ -334,7 +402,7 @@ function renderDiagram(d1,hasRange,pdh,pdl,open,plan,cp){
 
 // ===== persistence =====
 const STORE_KEY="pivotboss_stage1_inputs";
-const allInputs=()=>Array.from(document.querySelectorAll("input"));
+const allInputs=()=>Array.from(document.querySelectorAll("input,select"));
 function saveInputs(){const d={};allInputs().forEach(i=>{if(i.id)d[i.id]=i.value;});try{localStorage.setItem(STORE_KEY,JSON.stringify(d));}catch(e){}}
 function restoreInputs(){let d=null;try{d=JSON.parse(localStorage.getItem(STORE_KEY)||"null");}catch(e){}if(!d)return;allInputs().forEach(i=>{if(i.id&&d[i.id]!==undefined)i.value=d[i.id];});}
 

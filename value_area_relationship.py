@@ -26,6 +26,7 @@ STEP B — Entry plan
 Stage 1 = 2-day analysis. Designed to graduate to a 3-day analysis later.
 """
 
+import math
 from dataclasses import dataclass
 from typing import List
 
@@ -302,32 +303,124 @@ def classify_open_context(value_ref: ValueArea, high: float, low: float,
 
 
 # --------------------------------------------------------------------------
+# Outlook for tomorrow (does not need tomorrow's open)
+# H/L/C are from the latest completed session, the same day as D1.
+# --------------------------------------------------------------------------
+PROFILE_SHAPES = {
+    "P":    ("P", "Volume bunched at the top: short covering or buying, bullish lean"),
+    "b":    ("b", "Volume bunched at the bottom: long liquidation or selling, bearish lean"),
+    "D":    ("D", "Balanced: range, wait for a breakout"),
+    "B":    ("B", "Two distributions: the thin area between them is the key level"),
+    "thin": ("Thin / elongated", "Trend day: expect continuation unless price moves back into value"),
+}
+
+
+def spot_vs_value(ref: ValueArea, close: float):
+    if close > ref.vah:
+        return "above value", "Buyers in control"
+    if close < ref.val:
+        return "below value", "Sellers in control"
+    third = ref.width / 3
+    if close > ref.vah - third:
+        return "inside, near VAH", "Buyers holding up"
+    if close < ref.val + third:
+        return "inside, near VAL", "Sellers pressing"
+    return "inside, mid value", "Balanced"
+
+
+def overall_outlook(category: str, shape: str, width_label: str):
+    """Direction from the value relationship (checked against shape); CPR width gives range/trend."""
+    direction = {"bullish": "Bullish", "bearish": "Bearish",
+                 "range": "Sideways", "breakout": "Breakout watch"}[category]
+    if (category, shape) in (("bullish", "b"), ("bearish", "P")):
+        direction = "Mixed"
+    day = {"Narrow": "trend likely", "Wide": "range likely",
+           "Average": "no strong range/trend signal"}.get(width_label, "range/trend unknown")
+
+    if direction in ("Bullish", "Bearish"):
+        up = direction == "Bullish"
+        side, level = ("above", "H4") if up else ("below", "L4")
+        if width_label == "Wide":
+            action = f"{'Buy dips' if up else 'Sell rallies'}, don't chase unless {level} breaks"
+        elif width_label == "Narrow":
+            action = f"Look for {'longs' if up else 'shorts'}; a break {side} {level} confirms"
+        else:
+            action = (f"{'Buy dips near L3' if up else 'Sell rallies near H3'}; "
+                      f"a break {side} {level} adds confidence")
+    elif direction == "Breakout watch" or width_label == "Narrow":
+        action = "Wait for a break above H4 or below L4"
+    elif width_label == "Wide":
+        action = "Fade H3 / L3; trade a breakout only beyond H4 / L4"
+    else:
+        action = "No clear edge; wait for the open"
+    return f"{direction}, {day}", action
+
+
+def build_outlook(r: dict, shape: str = None) -> list:
+    """Rows of (factor, reading, what to expect)."""
+    need = "enter PDH, PDL & PDC"
+    rows = [("Value area, D1 vs D0", r["name"], r["bias"])]
+    pivots = r["pivots"]
+    width_label = None
+    if pivots:
+        close = r["d0"].close
+        pos, meaning = spot_vs_value(r["d1"], close)
+        cp, cam = pivots["cpr"], pivots["camarilla"]
+        width_label = cp["width_label"]
+        cpr_means = {"Narrow": "Trending day more likely", "Wide": "Sideways more likely",
+                     "Average": "No strong signal"}[width_label]
+        rows += [
+            ("Spot close vs D1 value", f"{fmt(close)}, {pos}", meaning),
+            ("CPR width", f"{width_label} ({cp['width_pct']:.2f}%)", cpr_means),
+            ("Camarilla", f"H3 {fmt(cam['h3'])} / L3 {fmt(cam['l3'])}",
+             f"Fade these; trend only beyond H4 {fmt(cam['h4'])} or L4 {fmt(cam['l4'])}"),
+        ]
+    else:
+        rows += [(f, "-", need) for f in ("Spot close vs D1 value", "CPR width", "Camarilla")]
+    name, meaning = PROFILE_SHAPES.get(shape, ("-", "pick the profile shape"))
+    rows.append(("Profile shape", name, meaning))
+    rows.append(("OVERALL",) + overall_outlook(r["category"], shape, width_label))
+    return rows
+
+
+# --------------------------------------------------------------------------
 # Full analysis
 # --------------------------------------------------------------------------
-def analyze(d0: ValueArea, d1: ValueArea, open_price: float,
-            unchanged_tol_pct: float = 0.05) -> dict:
+def analyze(d0: ValueArea, d1: ValueArea, open_price: float = None,
+            unchanged_tol_pct: float = 0.05, shape: str = None) -> dict:
     key = classify_relationship(d0, d1, unchanged_tol_pct)
     info = RELATIONSHIPS[key]
     # Buy/sell levels come from the PRESENT day (D1). D0 is only for the bias.
     # The open is read against D1's value area and the previous day's range (PDH/PDL).
-    plan = build_entry_plan(info["category"], ref=d1, open_price=open_price)
-    open_ctx = classify_open_context(d1, d0.high, d0.low, open_price)
+    if open_price is None:
+        plan = {"open_position": None, "entries": [], "note": ""}
+        open_ctx = None
+    else:
+        plan = build_entry_plan(info["category"], ref=d1, open_price=open_price)
+        open_ctx = classify_open_context(d1, d0.high, d0.low, open_price)
     pivots = None
     if d0.high is not None and d0.low is not None and d0.close is not None:
         pivots = {"floor": floor_pivots(d0.high, d0.low, d0.close),
                   "cpr": central_pivot_range(d0.high, d0.low, d0.close),
                   "camarilla": camarilla_pivots(d0.high, d0.low, d0.close)}
-    return {
+    result = {
         "key": key, "name": info["name"], "bias": info["bias"],
         "category": info["category"], "desc": info["desc"],
         "plan": plan, "open_context": open_ctx, "pivots": pivots,
         "d0": d0, "d1": d1, "open_price": open_price,
     }
+    result["outlook"] = build_outlook(result, shape)
+    return result
 
 
 # --------------------------------------------------------------------------
 # Reporting
 # --------------------------------------------------------------------------
+def fmt(v: float) -> str:
+    """Display prices as whole numbers (halves round up, as in stage1.html)."""
+    return str(math.floor(v + 0.5))
+
+
 def print_report(r: dict) -> None:
     d0, d1 = r["d0"], r["d1"]
     line = "=" * 66
@@ -335,30 +428,37 @@ def print_report(r: dict) -> None:
     print(line)
     print("  PIVOT BOSS — STAGE 1   ·   Value Area Bias + Open Entry Plan")
     print(line)
-    pdh = f"PDH={d0.high:g} PDL={d0.low:g}" if d0.has_range else ""
-    print(f"  D1 (present)   VAH={d1.vah:<9g} POC={d1.poc:<9g} VAL={d1.val:<9g}  {pdh}   <- trade levels")
-    print(f"  D0 (previous)  VAH={d0.vah:<9g} POC={d0.poc:<9g} VAL={d0.val:<9g}  (bias comparison only)")
-    print(f"  Today's OPEN   {r['open_price']:g}")
+    pdh = f"PDH={fmt(d0.high)} PDL={fmt(d0.low)}" if d0.has_range else ""
+    print(f"  D1 (present)   VAH={fmt(d1.vah):<9} POC={fmt(d1.poc):<9} VAL={fmt(d1.val):<9}  {pdh}   <- trade levels")
+    print(f"  D0 (previous)  VAH={fmt(d0.vah):<9} POC={fmt(d0.poc):<9} VAL={fmt(d0.val):<9}  (bias comparison only)")
+    has_open = r["open_price"] is not None
+    print(f"  Today's OPEN   {fmt(r['open_price']) if has_open else '(not yet)'}")
     print("-" * 66)
-    daytype = DAYTYPE_SHORT.get(r["open_context"]["key"], "") if r.get("open_context") else "(enter PDH/PDL)"
+    print("  OUTLOOK FOR TOMORROW")
+    for factor, reading, expect in r["outlook"]:
+        print(f"    {factor:<24} {reading}")
+        print(f"    {'':<24} -> {expect}")
+    print("-" * 66)
+    daytype = DAYTYPE_SHORT.get(r["open_context"]["key"], "") if r.get("open_context") else "(enter PDH/PDL and the open)"
     print(f"  DECISION : {r['bias'].upper()}   ·   {daytype}")
-    print(f"             {r['name']}, opened {r['plan']['open_position'].upper()} value")
-    print("  TRADES:")
+    opened = f", opened {r['plan']['open_position'].upper()} value" if has_open else ""
+    print(f"             {r['name']}{opened}")
+    print("  TRADES:" if has_open else "  TRADES: enter the open to see them")
     for e in r["plan"]["entries"]:
         cond = f"   [{e['cond']}]" if e.get("cond") else ""
-        print(f"      {e['action']:<11} @ {e['level']:<14} {e['price']:g}{cond}")
+        print(f"      {e['action']:<11} @ {e['level']:<14} {fmt(e['price'])}{cond}")
     if r.get("pivots"):
         fp = r["pivots"]["floor"]
         cp = r["pivots"]["cpr"]
         print("-" * 66)
-        print(f"  FLOOR PIVOTS  R: {fp['r1']:g}  {fp['r2']:g}  {fp['r3']:g}  {fp['r4']:g}")
-        print(f"                PP: {fp['pp']:g}")
-        print(f"                S: {fp['s1']:g}  {fp['s2']:g}  {fp['s3']:g}  {fp['s4']:g}")
-        print(f"  CPR           TC {cp['tc']:g}  PP {cp['pp']:g}  BC {cp['bc']:g}  (width {cp['width']:g})")
+        print(f"  FLOOR PIVOTS  R: {fmt(fp['r1'])}  {fmt(fp['r2'])}  {fmt(fp['r3'])}  {fmt(fp['r4'])}")
+        print(f"                PP: {fmt(fp['pp'])}")
+        print(f"                S: {fmt(fp['s1'])}  {fmt(fp['s2'])}  {fmt(fp['s3'])}  {fmt(fp['s4'])}")
+        print(f"  CPR           TC {fmt(cp['tc'])}  PP {fmt(cp['pp'])}  BC {fmt(cp['bc'])}  (width {fmt(cp['width'])})")
         print(f"  CPR WIDTH     {cp['width_label'].upper()}  ({cp['width_pct']:.2f}% of pivot)")
         cam = r["pivots"]["camarilla"]
-        print(f"  CAMARILLA     H1-H5: " + "  ".join(f"{cam[f'h{n}']:.2f}" for n in range(1, 6)))
-        print(f"                L1-L5: " + "  ".join(f"{cam[f'l{n}']:.2f}" for n in range(1, 6)))
+        print(f"  CAMARILLA     H1-H5: " + "  ".join(f"{fmt(cam[f'h{n}'])}" for n in range(1, 6)))
+        print(f"                L1-L5: " + "  ".join(f"{fmt(cam[f'l{n}'])}" for n in range(1, 6)))
     print(line)
     print()
 
@@ -387,12 +487,21 @@ def run_interactive():
     d1 = get_value_area("D1 (present day)")
     d0 = get_value_area("D0 (previous day)")
     # Previous day's full range (PDH/PDL) — used for the open-context / day-type read.
-    print("\n--- Previous day (D0) High/Low/Close, for day-type & pivots ---")
+    print("\n--- High/Low/Close of the latest completed session (same day as D1) ---")
     d0.high = _ask_float("  Previous Day High (PDH): ")
     d0.low = _ask_float("  Previous Day Low  (PDL): ")
     d0.close = _ask_float("  Previous Day Close (PDC): ")
-    open_price = _ask_float("\nToday's OPEN price: ")
-    print_report(analyze(d0, d1, open_price))
+    shape = input("\nVolume profile shape (P / b / D / B / thin, Enter to skip): ").strip()
+    while shape and shape not in PROFILE_SHAPES:
+        shape = input("  Type P, b, D, B or thin (case matters), or Enter to skip: ").strip()
+    while True:
+        raw = input("Today's OPEN price (Enter if not open yet): ").strip()
+        try:
+            open_price = float(raw) if raw else None
+            break
+        except ValueError:
+            print("   Please enter a number (e.g. 22150.5).")
+    print_report(analyze(d0, d1, open_price, shape=shape or None))
 
 
 # --------------------------------------------------------------------------
