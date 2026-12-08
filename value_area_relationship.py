@@ -235,12 +235,38 @@ def floor_pivots(h, l, c):
             "s1": s1, "s2": s2, "s3": s3, "s4": s4}
 
 
+# CPR width as a % of the pivot. Starting values, to be tuned later.
+CPR_NARROW_BELOW_PCT = 0.10
+CPR_WIDE_ABOVE_PCT = 0.20
+
+
+def classify_cpr_width(width_pct):
+    if width_pct < CPR_NARROW_BELOW_PCT:
+        return "Narrow"
+    if width_pct > CPR_WIDE_ABOVE_PCT:
+        return "Wide"
+    return "Average"
+
+
 def central_pivot_range(h, l, c):
     pp = (h + l + c) / 3
     bc_raw = (h + l) / 2
     tc_raw = (pp - bc_raw) + pp
     tc, bc = max(tc_raw, bc_raw), min(tc_raw, bc_raw)
-    return {"pp": pp, "tc": tc, "bc": bc, "width": tc - bc}
+    width_pct = (tc - bc) / pp * 100
+    return {"pp": pp, "tc": tc, "bc": bc, "width": tc - bc,
+            "width_pct": width_pct, "width_label": classify_cpr_width(width_pct)}
+
+
+def camarilla_pivots(h, l, c):
+    rng = h - l
+    levels = {}
+    for n, divisor in ((1, 12), (2, 6), (3, 4), (4, 2)):
+        levels[f"h{n}"] = c + rng * 1.1 / divisor
+        levels[f"l{n}"] = c - rng * 1.1 / divisor
+    levels["h5"] = (h / l) * c
+    levels["l5"] = c - (levels["h5"] - c)
+    return levels
 
 
 # short, decision-style day-type labels
@@ -289,7 +315,8 @@ def analyze(d0: ValueArea, d1: ValueArea, open_price: float,
     pivots = None
     if d0.high is not None and d0.low is not None and d0.close is not None:
         pivots = {"floor": floor_pivots(d0.high, d0.low, d0.close),
-                  "cpr": central_pivot_range(d0.high, d0.low, d0.close)}
+                  "cpr": central_pivot_range(d0.high, d0.low, d0.close),
+                  "camarilla": camarilla_pivots(d0.high, d0.low, d0.close)}
     return {
         "key": key, "name": info["name"], "bias": info["bias"],
         "category": info["category"], "desc": info["desc"],
@@ -328,6 +355,10 @@ def print_report(r: dict) -> None:
         print(f"                PP: {fp['pp']:g}")
         print(f"                S: {fp['s1']:g}  {fp['s2']:g}  {fp['s3']:g}  {fp['s4']:g}")
         print(f"  CPR           TC {cp['tc']:g}  PP {cp['pp']:g}  BC {cp['bc']:g}  (width {cp['width']:g})")
+        print(f"  CPR WIDTH     {cp['width_label'].upper()}  ({cp['width_pct']:.2f}% of pivot)")
+        cam = r["pivots"]["camarilla"]
+        print(f"  CAMARILLA     H1-H5: " + "  ".join(f"{cam[f'h{n}']:.2f}" for n in range(1, 6)))
+        print(f"                L1-L5: " + "  ".join(f"{cam[f'l{n}']:.2f}" for n in range(1, 6)))
     print(line)
     print()
 

@@ -32,6 +32,15 @@ It produces three read-outs:
 
 The Bias and Open Context are computed independently and shown side by side.
 
+## CPR width
+With PDH, PDL and PDC entered, the Central Pivot Range width (TC − BC) is labelled
+as a percentage of the pivot: **Narrow** below 0.10%, **Average** 0.10–0.20%,
+**Wide** above 0.20%. These are starting values and may be tuned.
+
+## Camarilla pivots
+From the previous day's H/L/C: H1–H4 / L1–L4 = C ± (H − L) × 1.1 / (12, 6, 4, 2);
+H5 = (H / L) × C; L5 = C − (H5 − C).
+
 ## Files
 - `value_area_relationship.py` — the Stage 1 engine (Python CLI).
 - `stage1.html` — a self-contained interactive browser tool (JS mirrors the Python logic).

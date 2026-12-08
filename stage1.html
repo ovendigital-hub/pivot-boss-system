@@ -46,7 +46,11 @@
   .subline{color:var(--muted);font-size:13.5px;margin:6px 2px 0;}
 
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
-  @media(max-width:620px){.row2{grid-template-columns:1fr;}}
+  .row2.cam{grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,.7fr);}
+  @media(max-width:1000px){.row2.cam{grid-template-columns:1fr 1fr;}}
+  @media(max-width:620px){.row2,.row2.cam{grid-template-columns:1fr;}}
+  .camlist{font-size:13.5px;font-variant-numeric:tabular-nums;}
+  .camlist .pdc{color:var(--accent2);font-weight:600;}
   .panel{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 13px;}
   .panel .k{font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-bottom:7px;}
   .panel .note{margin-top:8px;color:var(--muted);font-size:11.5px;font-style:italic;}
@@ -64,6 +68,8 @@
   .pivgrid .pp{color:var(--accent2);font-weight:600;}
   .pivgrid .tc,.pivgrid .bc{color:var(--cpr);}
   .pivgrid .muted{color:var(--muted);}
+  .pivgrid .cprw{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:10px;
+    border:1px solid var(--cpr);color:var(--cpr);font-size:12px;font-weight:700;}
 
   .diagram{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;}
   .diagram:empty{display:none;}
@@ -178,10 +184,23 @@ function floorPivots(h,l,c){
   const r3=r1+(h-l), s3=s1-(h-l), r4=r3+(r2-r1), s4=s3-(s1-s2);
   return {pp,r1,r2,r3,r4,s1,s2,s3,s4};
 }
+// CPR width as a % of the pivot. Starting values, to be tuned later.
+const CPR_NARROW_BELOW_PCT=0.10, CPR_WIDE_ABOVE_PCT=0.20;
+function classifyCprWidth(pct){
+  return pct<CPR_NARROW_BELOW_PCT?"Narrow":pct>CPR_WIDE_ABOVE_PCT?"Wide":"Average";
+}
 function cpr(h,l,c){
   const pp=(h+l+c)/3, bcRaw=(h+l)/2, tcRaw=(pp-bcRaw)+pp;
   const tc=Math.max(tcRaw,bcRaw), bc=Math.min(tcRaw,bcRaw);
-  return {pp,tc,bc,width:tc-bc};
+  const widthPct=(tc-bc)/pp*100;
+  return {pp,tc,bc,width:tc-bc,widthPct,widthLabel:classifyCprWidth(widthPct)};
+}
+
+function camarillaPivots(h,l,c){
+  const r=h-l, out={};
+  [[1,12],[2,6],[3,4],[4,2]].forEach(([n,d])=>{out["h"+n]=c+r*1.1/d; out["l"+n]=c-r*1.1/d;});
+  out.h5=(h/l)*c; out.l5=c-(out.h5-c);
+  return out;
 }
 
 // ===== rendering =====
@@ -230,13 +249,25 @@ function analyze(){
         S1 ${fmtN(fp.s1)}<br>S2 ${fmtN(fp.s2)}<br>S3 ${fmtN(fp.s3)}<br>S4 ${fmtN(fp.s4)}</div>
       <div class="col"><b>Central Pivot Range</b>
         <span class="tc">TC ${fmtN(cp.tc)}</span><br><span class="pp">PP ${fmtN(cp.pp)}</span><br>
-        <span class="bc">BC ${fmtN(cp.bc)}</span><br><span class="muted">width ${fmtN(cp.width)}</span></div>
+        <span class="bc">BC ${fmtN(cp.bc)}</span><br><span class="muted">width ${fmtN(cp.width)} (${cp.widthPct.toFixed(2)}%)</span><br>
+        <span class="cprw">${cp.widthLabel.toUpperCase()}</span></div>
     </div></div>`;
   } else {
     pivBlock=`<div class="panel"><div class="k">Pivot levels</div><div class="note">Enter PDH, PDL &amp; PDC to compute Floor Pivots and the Central Pivot Range.</div></div>`;
   }
 
-  html+=`<div class="row2">${tradesBlock}${pivBlock}</div>`;
+  // camarilla
+  let camBlock="";
+  if(fp){
+    const cam=camarillaPivots(d0.high,d0.low,pdc);
+    const line=(k)=>`${k.toUpperCase()} ${fmtN(cam[k])}`;
+    camBlock=`<div class="panel"><div class="k">Camarilla pivots</div><div class="camlist">
+      ${["h5","h4","h3","h2","h1"].map(line).join("<br>")}<br>
+      <span class="pdc">PDC ${fmtN(pdc)}</span><br>
+      ${["l1","l2","l3","l4","l5"].map(line).join("<br>")}</div></div>`;
+  }
+
+  html+=`<div class="row2${camBlock?' cam':''}">${tradesBlock}${pivBlock}${camBlock}</div>`;
   $("report").innerHTML=html;
   renderDiagram(d1,(d0.high!=null&&d0.low!=null),d0.high,d0.low,open,plan,cp);
 }
